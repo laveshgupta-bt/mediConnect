@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../services/api';
+import { syncEvent } from '../../services/crossTabSync';
 import {
   Building2,
   Calendar,
@@ -9,20 +10,28 @@ import {
   Pill,
   AlertCircle,
   ShieldCheck,
+  ShieldAlert,
   ArrowLeft,
   ChevronDown,
   Activity,
   Heart,
   Clock,
-  Unlock
+  Unlock,
+  Send,
+  Zap
 } from 'lucide-react';
 import DoctorAddRecordModal from './DoctorAddRecordModal';
+import EmergencyAccessModal from './EmergencyAccessModal';
 
 export default function DoctorPatientRecordView({ patientId, onBack }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [emergencyModalOpen, setEmergencyModalOpen] = useState(false);
+  const [requestSent, setRequestSent] = useState(false);
+  const [requestLoading, setRequestLoading] = useState(false);
+  const [purpose, setPurpose] = useState('Comprehensive clinical evaluation & cross-hospital treatment review');
 
   const fetchRecords = async () => {
     setLoading(true);
@@ -41,24 +50,98 @@ export default function DoctorPatientRecordView({ patientId, onBack }) {
     if (patientId) fetchRecords();
   }, [patientId]);
 
+  // Listen for consent approved event to auto-refresh view
+  useEffect(() => {
+    const unsubscribe = syncEvent.listen((event) => {
+      if (event.type === 'CONSENT_GRANTED' || event.type === 'REQUEST_APPROVED') {
+        fetchRecords();
+      }
+    });
+    return unsubscribe;
+  }, [patientId]);
+
+  const handleQuickRequestConsent = async () => {
+    setRequestLoading(true);
+    try {
+      const res = await api.requestDoctorAccess(patientId, purpose, 7);
+      syncEvent.broadcast('REQUEST_SENT', { patientId });
+      setRequestSent(true);
+    } catch (err) {
+      alert('Request error: ' + err.message);
+    } finally {
+      setRequestLoading(false);
+    }
+  };
+
   if (loading) {
     return <div className="p-12 text-center text-navy-400 text-sm">Verifying server-side patient consent and loading records...</div>;
   }
 
   if (error) {
     return (
-      <div className="bg-white rounded-3xl p-10 border-2 border-red-200 text-center max-w-xl mx-auto space-y-4">
-        <div className="w-14 h-14 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+      <div className="bg-white rounded-3xl p-8 md:p-10 border-2 border-amber-200 text-center max-w-xl mx-auto space-y-6 shadow-sm">
+        <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto border border-amber-200">
           <AlertCircle className="w-8 h-8" />
         </div>
-        <h3 className="text-xl font-bold text-navy-900">Access Restricted</h3>
-        <p className="text-xs text-navy-600 leading-relaxed">{error}</p>
-        <button
-          onClick={onBack}
-          className="px-5 py-2.5 rounded-xl bg-navy-800 text-white text-xs font-bold hover:bg-navy-900"
-        >
-          Return to Patient Search
-        </button>
+        
+        <div>
+          <h3 className="text-xl font-bold text-navy-900">Access Restricted</h3>
+          <p className="text-xs text-navy-600 leading-relaxed mt-2">{error}</p>
+          <div className="mt-3 p-3 bg-surface/70 rounded-xl border border-navy-100 text-xs text-navy-500">
+            MediConnect enforces <strong>Section 12 Patient Consent & ABHA Interoperability protocols</strong>. Doctors cannot view patient medical histories without active patient authorization or emergency override.
+          </div>
+        </div>
+
+        {/* Action CTAs: Request Consent or Emergency Break Glass */}
+        <div className="space-y-3 pt-2">
+          {requestSent ? (
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold space-y-1">
+              <div className="flex items-center justify-center space-x-1.5 text-emerald-700 font-bold">
+                <Clock className="w-4 h-4 animate-spin" />
+                <span>Consent Request Sent to Patient!</span>
+              </div>
+              <p className="text-[11px] text-emerald-600">
+                Switch to <strong>Rahul (Patient)</strong> using the demo switcher or bottom guide to approve with 1 click. This page will unlock automatically!
+              </p>
+            </div>
+          ) : (
+            <button
+              onClick={handleQuickRequestConsent}
+              disabled={requestLoading}
+              className="w-full py-3 px-4 rounded-xl teal-gradient-bg text-white text-xs font-bold shadow-glow-teal hover:opacity-95 transition-all flex items-center justify-center space-x-2"
+            >
+              <Send className="w-4 h-4" />
+              <span>{requestLoading ? 'Submitting Request...' : 'Request Patient Consent Now'}</span>
+            </button>
+          )}
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setEmergencyModalOpen(true)}
+              className="flex-1 py-2.5 px-3 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold transition-colors flex items-center justify-center space-x-1.5"
+            >
+              <ShieldAlert className="w-4 h-4" />
+              <span>Emergency Break-Glass Override</span>
+            </button>
+
+            <button
+              onClick={onBack}
+              className="py-2.5 px-4 rounded-xl bg-navy-100 text-navy-800 text-xs font-bold hover:bg-navy-200 transition-colors"
+            >
+              Return to Search
+            </button>
+          </div>
+        </div>
+
+        {/* Emergency Modal */}
+        <EmergencyAccessModal
+          isOpen={emergencyModalOpen}
+          onClose={() => setEmergencyModalOpen(false)}
+          patient={{ id: patientId, full_name: 'Patient (' + patientId + ')' }}
+          onSuccess={() => {
+            fetchRecords();
+          }}
+        />
       </div>
     );
   }

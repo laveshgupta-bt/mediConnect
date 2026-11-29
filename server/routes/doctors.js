@@ -314,8 +314,8 @@ router.get('/patient-records/:patientId', verifyPatientConsent, (req, res) => {
         u.avatar_url
       FROM patients p
       JOIN users u ON p.user_id = u.id
-      WHERE p.id = ?
-    `).get(patientId);
+      WHERE p.id = ? OR UPPER(p.patient_id) = ?
+    `).get(patientId, patientId.toUpperCase());
 
     if (!patient) {
       return res.status(404).json({ error: 'Patient not found.' });
@@ -337,7 +337,7 @@ router.get('/patient-records/:patientId', verifyPatientConsent, (req, res) => {
       JOIN users u ON d.user_id = u.id
       WHERE mr.patient_id = ?
       ORDER BY mr.encounter_date DESC
-    `).all(patientId);
+    `).all(patient.id);
 
     const recordsWithDetails = records.map(record => {
       const prescriptions = db.prepare('SELECT * FROM prescriptions WHERE medical_record_id = ?').all(record.id);
@@ -357,7 +357,7 @@ router.get('/patient-records/:patientId', verifyPatientConsent, (req, res) => {
     });
 
     // Fetch all allergies
-    const allergies = db.prepare('SELECT * FROM allergies WHERE patient_id = ? ORDER BY severity DESC').all(patientId);
+    const allergies = db.prepare('SELECT * FROM allergies WHERE patient_id = ? ORDER BY severity DESC').all(patient.id);
 
     // Fetch all current prescriptions across hospitals
     const prescriptions = db.prepare(`
@@ -372,7 +372,7 @@ router.get('/patient-records/:patientId', verifyPatientConsent, (req, res) => {
       JOIN users u ON d.user_id = u.id
       WHERE p.patient_id = ?
       ORDER BY p.issued_at DESC
-    `).all(patientId);
+    `).all(patient.id);
 
     // Fetch all lab reports across hospitals
     const labReports = db.prepare(`
@@ -384,7 +384,7 @@ router.get('/patient-records/:patientId', verifyPatientConsent, (req, res) => {
       JOIN hospitals h ON lr.hospital_id = h.id
       WHERE lr.patient_id = ?
       ORDER BY lr.test_date DESC
-    `).all(patientId);
+    `).all(patient.id);
 
     // Distinct hospitals connected
     const hospitalsConnected = db.prepare(`
@@ -392,7 +392,7 @@ router.get('/patient-records/:patientId', verifyPatientConsent, (req, res) => {
       FROM medical_records mr
       JOIN hospitals h ON mr.hospital_id = h.id
       WHERE mr.patient_id = ?
-    `).all(patientId);
+    `).all(patient.id);
 
     // Log authorized access event in audit log
     logAuditEvent({
