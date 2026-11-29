@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../services/api';
 import { syncEvent } from '../../services/crossTabSync';
+import { useAuth } from '../../context/AuthContext';
 import {
   Search,
   User,
@@ -13,11 +14,15 @@ import {
   Lock,
   Unlock,
   Building2,
-  Calendar
+  Calendar,
+  CheckCircle2,
+  ExternalLink,
+  X
 } from 'lucide-react';
 import EmergencyAccessModal from './EmergencyAccessModal';
 
 export default function DoctorSearchPatients({ onSelectPatient }) {
+  const { quickDemoLogin } = useAuth();
   const [query, setQuery] = useState('MC-PAT-7701');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -30,6 +35,8 @@ export default function DoctorSearchPatients({ onSelectPatient }) {
   const [purpose, setPurpose] = useState('Routine consultation & comprehensive medication review');
   const [durationDays, setDurationDays] = useState(7);
   const [requestLoading, setRequestLoading] = useState(false);
+  const [requestSuccessModalOpen, setRequestSuccessModalOpen] = useState(false);
+  const [requestSuccessMessage, setRequestSuccessMessage] = useState('');
 
   // Emergency Modal
   const [emergencyModalOpen, setEmergencyModalOpen] = useState(false);
@@ -98,8 +105,9 @@ export default function DoctorSearchPatients({ onSelectPatient }) {
     try {
       const res = await api.requestDoctorAccess(selectedPatient.id, purpose, durationDays);
       syncEvent.broadcast('REQUEST_SENT', { patientId: selectedPatient.id });
-      alert(res.message);
       setRequestModalOpen(false);
+      setRequestSuccessMessage(res.message);
+      setRequestSuccessModalOpen(true);
       handleSearch(); // Refresh results to update pending status
     } catch (err) {
       alert('Request error: ' + err.message);
@@ -350,6 +358,69 @@ export default function DoctorSearchPatients({ onSelectPatient }) {
           if (selectedPatient) onSelectPatient(selectedPatient.id);
         }}
       />
+
+      {/* Success Feedback Modal replacing native browser alert */}
+      {requestSuccessModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/70 backdrop-blur-md animate-fade-in">
+          <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-teal-200 p-6 md:p-8 space-y-5 text-center">
+            <button
+              onClick={() => setRequestSuccessModalOpen(false)}
+              className="absolute top-4 right-4 p-1.5 rounded-full text-navy-400 hover:text-navy-700 hover:bg-navy-50 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="w-16 h-16 rounded-2xl bg-teal-50 border border-teal-200 text-teal-600 flex items-center justify-center mx-auto shadow-sm">
+              <CheckCircle2 className="w-9 h-9" />
+            </div>
+
+            <div>
+              <h3 className="text-xl font-black text-navy-900">
+                Consent Request Submitted
+              </h3>
+              <p className="text-xs text-navy-600 leading-relaxed mt-2">
+                {requestSuccessMessage || 'Access request submitted successfully. The patient must approve the request before medical records can be viewed.'}
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-teal-50/60 border border-teal-100 text-[11px] text-teal-900 text-left space-y-1.5">
+              <div className="font-bold flex items-center space-x-1.5 text-teal-800">
+                <Clock className="w-3.5 h-3.5 text-teal-600" />
+                <span>Real-Time Patient Synchronization Active</span>
+              </div>
+              <p className="text-navy-600 leading-relaxed">
+                You can switch to <strong>Rahul Sharma (Patient)</strong> right now to approve this request in 1 click.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={async () => {
+                  setRequestSuccessModalOpen(false);
+                  try {
+                    await quickDemoLogin('patient');
+                  } catch (e) {
+                    console.error(e);
+                  }
+                }}
+                className="flex-1 py-3 px-4 rounded-xl teal-gradient-bg text-white text-xs font-bold shadow-glow-teal hover:opacity-95 transition-all flex items-center justify-center space-x-1.5"
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>Switch to Rahul & Approve</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setRequestSuccessModalOpen(false)}
+                className="py-3 px-4 rounded-xl bg-surface hover:bg-navy-100 text-navy-700 text-xs font-bold border border-navy-200 transition-colors"
+              >
+                Stay as Doctor
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

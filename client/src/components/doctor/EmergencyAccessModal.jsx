@@ -21,7 +21,6 @@ export default function EmergencyAccessModal({ isOpen, onClose, patient, onSucce
 
     try {
       const res = await api.emergencyAccess(patient.id, justification);
-      alert(res.message);
       if (onSuccess) onSuccess();
       onClose();
     } catch (err) {
