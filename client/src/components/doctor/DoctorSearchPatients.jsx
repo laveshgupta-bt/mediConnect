@@ -23,6 +23,20 @@ import EmergencyAccessModal from './EmergencyAccessModal';
 
 export default function DoctorSearchPatients({ onSelectPatient }) {
   const { quickDemoLogin } = useAuth();
+  const [recentRegistrations, setRecentRegistrations] = useState([]);
+
+  useEffect(() => {
+    // Load recent registered patient ID from localStorage if exists
+    try {
+      const stored = localStorage.getItem('mediconnect_last_registered_patient');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed && parsed.patientId) {
+          setRecentRegistrations([parsed]);
+        }
+      }
+    } catch (e) {}
+  }, []);
   const [query, setQuery] = useState('MC-PAT-7701');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -153,8 +167,8 @@ export default function DoctorSearchPatients({ onSelectPatient }) {
         </form>
 
         {/* Quick Demo Search Chips */}
-        <div className="flex items-center space-x-2 text-xs text-navy-500 pt-1">
-          <span className="font-semibold">Demo shortcut:</span>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-navy-500 pt-1">
+          <span className="font-semibold">Quick Search:</span>
           <button
             type="button"
             onClick={() => { setQuery('MC-PAT-7701'); }}
@@ -162,6 +176,18 @@ export default function DoctorSearchPatients({ onSelectPatient }) {
           >
             MC-PAT-7701 (Rahul Sharma)
           </button>
+
+          {recentRegistrations.map((p, idx) => (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => { setQuery(p.patientId); }}
+              className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 border border-blue-200 font-mono hover:bg-blue-100 flex items-center space-x-1"
+            >
+              <span>{p.patientId}</span>
+              <span className="text-[10px] text-blue-600 font-sans">({p.name || 'Newly Registered'})</span>
+            </button>
+          ))}
         </div>
       </div>
 

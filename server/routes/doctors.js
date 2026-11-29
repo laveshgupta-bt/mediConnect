@@ -120,10 +120,11 @@ router.get('/search-patients', (req, res) => {
       return res.status(400).json({ error: 'Search query is required.' });
     }
 
-    const searchTerm = `%${q.trim()}%`;
+    const cleanQuery = q.trim();
+    const searchTerm = `%${cleanQuery}%`;
     const doctorId = req.doctor.id;
 
-    // Search patient by patient_id or full_name
+    // Search patient by patient_id, full_name, email, or phone
     const matchedPatients = db.prepare(`
       SELECT 
         p.id,
@@ -132,12 +133,18 @@ router.get('/search-patients', (req, res) => {
         p.dob,
         p.gender,
         u.full_name,
+        u.email,
+        u.phone,
         u.avatar_url
       FROM patients p
       JOIN users u ON p.user_id = u.id
-      WHERE p.patient_id LIKE ? OR u.full_name LIKE ?
-      LIMIT 10
-    `).all(searchTerm, searchTerm);
+      WHERE UPPER(p.patient_id) LIKE UPPER(?) 
+         OR UPPER(u.full_name) LIKE UPPER(?)
+         OR LOWER(u.email) LIKE LOWER(?)
+         OR u.phone LIKE ?
+      ORDER BY p.created_at DESC
+      LIMIT 15
+    `).all(searchTerm, searchTerm, searchTerm, searchTerm);
 
     // For each patient, check if this doctor currently has valid consent
     const results = matchedPatients.map(patient => {

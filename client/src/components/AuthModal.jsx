@@ -83,12 +83,21 @@ export default function AuthModal({ isOpen, onClose, initialRole = 'patient' }) 
           });
 
           // Show congratulatory Unique Patient ID confirmation
+          const generatedPatientId = res.assignedPatientId || res.patient?.patient_id || 'MC-PAT-GENERATED';
           setWelcomeInfo({
             role: 'patient',
             name: fullName,
-            patientId: res.assignedPatientId || res.patient?.patient_id || 'MC-PAT-GENERATED',
+            patientId: generatedPatientId,
             bloodGroup
           });
+
+          // Save to localStorage for quick cross-role demo querying on doctor portal
+          try {
+            localStorage.setItem('mediconnect_last_registered_patient', JSON.stringify({
+              patientId: generatedPatientId,
+              name: fullName
+            }));
+          } catch (e) {}
 
           confetti({
             particleCount: 90,
